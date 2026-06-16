@@ -159,6 +159,18 @@ class Agenda:
             for fids in to_remove_fids:
                 self._no_loop_fired[rule_name].discard(fids)
 
+    def remove_activations_for_fact(self, fact_id: str):
+        to_remove = []
+        for act in self._activations:
+            if fact_id in act.get_fact_ids():
+                to_remove.append(act)
+
+        for act in to_remove:
+            self._activation_set.discard(act)
+
+        if to_remove:
+            self._rebuild_heap()
+
     def size(self) -> int:
         return len(self._activation_set)
 
@@ -191,6 +203,7 @@ class ExecutionEngine:
     def _on_working_memory_change(self, event: str, fact: Fact):
         if event == 'retract':
             self.agenda.clear_fired_for_fact(fact.fact_id)
+            self.agenda.remove_activations_for_fact(fact.fact_id)
 
     def register_action(self, name: str, func: callable):
         self._custom_actions[name] = func
@@ -347,11 +360,30 @@ class ExecutionEngine:
             fact = bindings[var_name]
             attributes = params.get('attributes', {})
             resolved = {}
-            for attr, (op, val) in attributes.items():
-                if isinstance(val, tuple) and val[0] == 'var':
-                    var_val = val[1]
-                    if var_val in bindings:
-                        resolved[attr] = bindings[var_val].attributes.get(attr)
+            for attr, val in attributes.items():
+                if isinstance(val, tuple):
+                    if len(val) == 2 and val[0] == 'var':
+                        var_val = val[1]
+                        if var_val in bindings:
+                            resolved[attr] = bindings[var_val].attributes.get(attr)
+                        else:
+                            resolved[attr] = val
+                    elif len(val) == 3 and val[0] == 'var_attr':
+                        _, src_var, src_attr = val
+                        if src_var in bindings:
+                            resolved[attr] = bindings[src_var].attributes.get(src_attr)
+                        else:
+                            resolved[attr] = val
+                    elif len(val) == 2:
+                        op, real_val = val
+                        if isinstance(real_val, tuple) and len(real_val) == 3 and real_val[0] == 'var_attr':
+                            _, src_var, src_attr = real_val
+                            if src_var in bindings:
+                                resolved[attr] = bindings[src_var].attributes.get(src_attr)
+                            else:
+                                resolved[attr] = real_val
+                        else:
+                            resolved[attr] = real_val
                     else:
                         resolved[attr] = val
                 else:
@@ -439,9 +471,13 @@ class ExecutionEngine:
         if val_str in bindings:
             return bindings[val_str]
         if val_str.startswith('$'):
-            var_name = val_str
-            if var_name in bindings:
-                return bindings[var_name]
+            if '.' in val_str:
+                var_name, attr_name = val_str.split('.', 1)
+                if var_name in bindings:
+                    return bindings[var_name].attributes.get(attr_name)
+                return val_str
+            if val_str in bindings:
+                return bindings[val_str]
         try:
             if '.' in val_str:
                 return float(val_str)
@@ -456,6 +492,12 @@ class ExecutionEngine:
                 var_name = val[1]
                 if var_name in bindings:
                     resolved[key] = bindings[var_name]
+                else:
+                    resolved[key] = val
+            elif isinstance(val, tuple) and len(val) == 3 and val[0] == 'var_attr':
+                _, var_name, attr_name = val
+                if var_name in bindings:
+                    resolved[key] = bindings[var_name].attributes.get(attr_name)
                 else:
                     resolved[key] = val
             else:

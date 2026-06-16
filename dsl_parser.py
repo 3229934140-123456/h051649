@@ -188,6 +188,9 @@ class DSLParser:
         if val_str.lower() == 'false':
             return False
         if val_str.startswith('$'):
+            if '.' in val_str:
+                var_name, attr_name = val_str.split('.', 1)
+                return ('var_attr', var_name, attr_name)
             return ('var', val_str)
         try:
             if '.' in val_str:
@@ -198,18 +201,30 @@ class DSLParser:
 
     def _parse_actions(self, lines: List[str]) -> List[Action]:
         actions = []
-        for line in lines:
-            line = line.strip().rstrip(';')
+        i = 0
+        while i < len(lines):
+            line = lines[i].strip().rstrip(';')
+            i += 1
             if not line or line == '{' or line == '}':
                 continue
+
+            open_parens = line.count('(') - line.count(')')
+            while open_parens > 0 and i < len(lines):
+                next_line = lines[i].strip().rstrip(';')
+                line = line + ' ' + next_line
+                open_parens += next_line.count('(') - next_line.count(')')
+                i += 1
 
             func_match = re.match(r'(\w+)\s*\((.*)\)\s*$', line)
             if func_match:
                 action_type = func_match.group(1)
-                params_str = func_match.group(2)
-                params = self._parse_action_params(params_str)
-                actions.append(Action(action_type=action_type, params=params))
-                continue
+                if action_type in ('insert', 'assert', 'assert_fact', 'modify', 'retract', 'print', 'println', 'log', 'halt'):
+                    pass
+                else:
+                    params_str = func_match.group(2)
+                    params = self._parse_action_params(params_str)
+                    actions.append(Action(action_type=action_type, params=params))
+                    continue
 
             insert_match = re.match(r'insert\s+(\w+)\s*\((.*)\)\s*$', line)
             if insert_match:

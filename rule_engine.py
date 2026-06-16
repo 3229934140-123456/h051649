@@ -105,6 +105,10 @@ class RuleEngine:
         self.rete.build_network(self._rules)
         self.engine = ExecutionEngine(self.wm, self.rete, strategy=current_strategy)
 
+        existing_facts = self.wm.get_all_facts()
+        for fact in existing_facts:
+            self.rete.assert_fact(fact)
+
     def assert_fact(self, fact_type: str, attributes: Dict[str, Any] = None) -> Fact:
         return self.wm.assert_fact_dict(fact_type, attributes or {})
 

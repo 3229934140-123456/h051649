@@ -184,8 +184,11 @@ class JoinNode(BetaNode):
 
             actual = fact.attributes[attr]
 
-            if isinstance(expected, tuple) and len(expected) == 2 and expected[0] == 'var':
-                var_name = expected[1]
+            if isinstance(expected, tuple) and len(expected) >= 2 and expected[0] in ('var', 'var_attr'):
+                if expected[0] == 'var_attr':
+                    var_name = f"{expected[1]}.{expected[2]}"
+                else:
+                    var_name = expected[1]
                 var_value = self._resolve_variable(var_name, token)
                 if var_value is None:
                     continue
@@ -352,7 +355,7 @@ class ReteNetwork:
             return current
 
         for attr, op, val in condition.constraints:
-            if isinstance(val, tuple) and val[0] == 'var':
+            if isinstance(val, tuple) and len(val) >= 2 and val[0] in ('var', 'var_attr'):
                 continue
 
             found = False
@@ -381,7 +384,7 @@ class ReteNetwork:
                                  prev_conditions: List[Condition]) -> Dict[str, Tuple[str, Any]]:
         join_conds = {}
         for attr, op, val in condition.constraints:
-            if isinstance(val, tuple) and len(val) == 2 and val[0] == 'var':
+            if isinstance(val, tuple) and len(val) >= 2 and val[0] in ('var', 'var_attr'):
                 join_conds[attr] = (op, val)
         return join_conds
 
